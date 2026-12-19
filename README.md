@@ -1,187 +1,73 @@
 # Internship Tracker API
 
-![CI](https://github.com/SiddNaiik/internship-tracker-api/actions/workflows/tests.yml/badge.svg)
-![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
+[![CI](https://github.com/SiddNaiik/internship-tracker-api/actions/workflows/tests.yml/badge.svg)](https://github.com/SiddNaiik/internship-tracker-api/actions/workflows/tests.yml)
 
-A backend-only REST API for tracking internship applications, built to showcase backend engineering: authentication, relational database modeling, migrations, and API quality.
+A FastAPI backend for tracking internship applications. Each user can manage their own companies and applications, search companies by name, and filter applications by company or status. The API uses JWT bearer tokens for authentication and SQLAlchemy to store records in PostgreSQL.
 
-Designed to simulate real-world backend systems with authentication, relational data modeling, and production-style architecture practices.
+## Quick start with Docker Compose
 
-> Built to practice production-grade backend patterns — JWT auth, clean routing, strict data modeling, and CI from day one.
+Start Docker Desktop or Docker Engine with the Compose plugin. The local setup uses host ports `8000` and `5432`. From the root of your cloned repository, run:
 
-## Highlights
-
-- JWT authentication (register/login)
-- User-scoped CRUD for:
-  - Companies
-  - Applications (strict status enum)
-- PostgreSQL + Alembic migrations
-- Clean FastAPI routing structure (routers/modules)
-- Pytest API tests (SQLite in-memory for fast test runs)
-- GitHub Actions CI
-
-## Tech Stack
-
-- **FastAPI** — API framework
-- **SQLAlchemy** — ORM
-- **Alembic** — database migrations
-- **PostgreSQL** — production database (Docker locally / managed in production)
-- **Pytest** — test suite (SQLite in-memory)
-- **GitHub Actions** — CI
-
-## Data Model
-
-```
-users
- └── companies        (user_id → users)
- └── applications     (user_id → users, company_id → companies)
+```sh
+docker compose up --build
 ```
 
-Application `status` is a strict enum with the following allowed values:
+Compose builds the Python 3.11 API image and starts PostgreSQL 16. Once the database passes its health check, the API runs Alembic migrations and starts Uvicorn. All dependencies and local settings come from the image and Compose configuration.
 
-| Value | Meaning |
-|---|---|
-| `applied` | Application submitted |
-| `interview` | Interview scheduled or completed |
-| `offer` | Offer received |
-| `rejected` | Application rejected |
-| `withdrawn` | Withdrew from the process |
+When the log shows `Application startup complete`, open [Swagger UI](http://localhost:8000/docs) to try the API. The [health endpoint](http://localhost:8000/health) returns `{"status":"ok"}`, and the [OpenAPI schema](http://localhost:8000/openapi.json) lists the request and response formats.
 
-## Project Structure
+To stop the stack, press Ctrl+C, then run `docker compose down` to remove the containers. PostgreSQL keeps your records in the `postgres_data` volume for the next run.
 
-```
-.
-├── app/
-│   ├── main.py           # App entry point
-│   ├── db.py             # DB session setup
-│   ├── models.py         # SQLAlchemy models
-│   ├── schemas.py        # Pydantic schemas
-│   ├── auth.py           # JWT logic
-│   └── api/
-│       ├── auth.py       # /auth endpoints
-│       ├── companies.py  # /companies endpoints
-│       └── applications.py # /applications endpoints
-├── alembic/              # Migration files
-├── tests/                # Pytest test suite
-├── docker-compose.yml
-├── requirements.txt
-├── .env.example
-└── .github/
-    └── workflows/
-        └── tests.yml
-```
+## Try an application in Swagger UI
 
-## Local Development
+For each request below, expand the endpoint, select **Try it out**, enter the request body or query parameters, and select **Execute**.
 
-### Prerequisites
+1. **Register** with `POST /auth/register` using the example below. Copy the `access_token` from the response. On later visits, use `POST /auth/login` with the same credentials to get a fresh token.
 
-- Python 3.11+
-- Docker + Docker Compose
+   ```json
+   {"email": "reviewer@example.com", "password": "local-demo-123"}
+   ```
 
-### 1) Start Postgres
+2. **Authorize** at the top of Swagger UI. Paste just the token value into the bearer field and select **Authorize**.
+3. **Create a company** with `POST /companies`. Use `{"name": "Example Labs"}` as the request body and copy the company's `id` from the response.
+4. **Track a role** with `POST /applications`. Replace `1` below with the company ID you received.
 
-```bash
-docker compose up -d
-```
+   ```json
+   {"company_id": 1, "role_title": "Software Engineering Intern", "status": "applied"}
+   ```
 
-This starts PostgreSQL on `localhost:5432` with the database `internship_db`.
+5. **Find the application** with `GET /applications`. Set the `status` filter to `applied` and check that the response includes the role you just created.
 
-### 2) Configure environment
+## Data model
 
-```bash
-cp .env.example .env
-```
+Each company belongs to a user. Each application belongs to the same user as its company and records a role title, status, optional location, and optional job URL. Company and application routes support creating, listing, retrieving, updating, and deleting the signed-in user's records.
 
-Required variables in `.env`:
-
-```env
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/internship_db
-SECRET_KEY=your-secret-key-here
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-```
-
-### 3) Install dependencies
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-### 4) Run migrations
-
-```bash
-alembic upgrade head
-```
-
-### 5) Run the API
-
-```bash
-uvicorn app.main:app --reload
-```
-
-API docs:
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
-
-## API Quickstart (curl)
-
-### Register
-
-```bash
-curl -s -X POST http://127.0.0.1:8000/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"email":"me@example.com","password":"password123"}'
-```
-
-### Login
-
-```bash
-curl -s -X POST http://127.0.0.1:8000/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"me@example.com","password":"password123"}'
-```
-
-### Create a company (replace `TOKEN`)
-
-```bash
-curl -s -X POST http://127.0.0.1:8000/companies \
-  -H "Authorization: Bearer TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"name":"OpenAI","website":"https://openai.com","notes":"Dream company"}'
-```
-
-### Create an application
-
-```bash
-curl -s -X POST http://127.0.0.1:8000/applications \
-  -H "Authorization: Bearer TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"company_id":1,"role_title":"SWE Intern","status":"applied"}'
-```
-
-Valid `status` values: `applied`, `interview`, `offer`, `rejected`, `withdrawn`
+Applications default to `applied`. The accepted status values are `applied`, `online_assessment`, `interview`, `offer`, `rejected`, and `withdrawn`.
 
 ## Tests
 
-Tests use an in-memory SQLite database — no running Postgres required.
+With the stack running, execute the tests from a second terminal in the repository root:
 
-```bash
-pytest -q
+```sh
+docker compose exec api python -m pytest -q
 ```
 
-## CI
+The tests cover registration and login, creating and listing companies, and application status validation. Each test uses its own in-memory SQLite database, so running the suite preserves your demo data. GitHub Actions runs pytest on every push and pull request. [CI workflow](.github/workflows/tests.yml)
 
-GitHub Actions runs `pytest` on every push and pull request. See `.github/workflows/ci.yml`.
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| `app/api/` | Authentication, company, and application routes |
+| `app/models/` and `app/schemas.py` | SQLAlchemy models and Pydantic request and response schemas |
+| `app/start.py` | Runs migrations and starts the API |
+| `alembic/versions/` | Database schema migrations |
+| `tests/` | API tests and SQLite fixtures |
+| `Dockerfile` and `docker-compose.yml` | API image, PostgreSQL service, and persistent storage |
 
 ## Deployment
 
-- Run `alembic upgrade head` on each deploy to apply schema changes
-- All resources are user-scoped; JWT tokens are required for every protected route
-- Secrets (`SECRET_KEY`, `DATABASE_URL`) should be injected via environment variables — never committed
-- Tested against managed PostgreSQL (e.g. Railway, Render, Supabase) — no platform-specific dependencies
+The Compose configuration uses development credentials for local review. The Render blueprint configures a managed PostgreSQL database, supplies its connection string as `DATABASE_URL`, generates a `JWT_SECRET_KEY`, and runs the same `python -m app.start` entry point. [Render blueprint](render.yaml)
 
 ## License
 
